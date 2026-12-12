@@ -1,0 +1,320 @@
+# =====================================================
+#  APRENDA ZYN — rode com:  python zyn.py aprenda.zyn
+#  Leia os comentários e compare com o que aparece na tela.
+# =====================================================
+
+
+# -----------------------------------------------------
+# LIÇÃO 1 — A regra de ouro: os dois-pontos
+# -----------------------------------------------------
+# Em Zyn quase tudo é escrito assim:
+#
+#     coisa:{argumentos}    -> executa a coisa (chamada)
+#     coisa:nome            -> pega o atributo "nome" da coisa
+#
+# É o equivalente ao  coisa(argumentos)  e  coisa.nome  do Python.
+# Argumentos são separados por vírgula OU por quebra de linha.
+
+print:{"Lição 1: olá, Zyn!"}
+print:{"vários", "argumentos", 123}
+print:{"abc":upper:{}}          # "abc".upper() do Python
+
+
+# -----------------------------------------------------
+# LIÇÃO 2 — Variáveis, números e textos
+# -----------------------------------------------------
+nome = "Ana"
+idade = 20
+altura = 1.65
+
+print:{"Lição 2:", nome, idade + 1, altura * 2}
+print:{10 / 3, 10 // 3, 10 % 3, 2 ** 10}     # divisão, inteira, resto, potência
+print:{-2 ** 2}                              # -4, igual ao Python
+
+# f-string: coloca valores dentro do texto com { }
+# Formatação vem depois de | (porque : já é usado pelo Zyn)
+print:{f"{nome} tem {idade} anos e {altura | .1f} m"}
+
+
+# -----------------------------------------------------
+# LIÇÃO 3 — Comparações e lógica
+# -----------------------------------------------------
+print:{"Lição 3:", 5 > 3, 5 == 5, 5 != 5}
+print:{True and False, True or False, not True}
+print:{3 in [1, 2, 3], "z" not in "abc"}
+
+
+# -----------------------------------------------------
+# LIÇÃO 4 — Listas e dicionários
+# -----------------------------------------------------
+frutas = ["maçã", "banana", "uva"]
+print:{"Lição 4:", frutas[0], len:{frutas}}
+
+frutas:append:{"manga"}         # métodos do Python funcionam com :
+frutas[5] = "kiwi"              # a lista cresce sozinha (posição 4 vira None)
+print:{frutas}
+
+# Dicionário: lista com  chave = valor
+pessoa = [nome = "Ana", idade = 20]
+pessoa["cidade"] = "Recife"
+print:{pessoa["nome"], pessoa:idade, pessoa}    # [ ] e : funcionam
+vazio = [=]                                     # dicionário vazio
+print:{vazio}
+
+# Desempacotar
+[primeiro, *resto] = [1, 2, 3, 4]
+print:{primeiro, resto}
+
+
+# -----------------------------------------------------
+# LIÇÃO 5 — if
+# -----------------------------------------------------
+#   if:{ condição, {se verdadeiro}, {senão} }
+# O "senão" é opcional. Para "else if", ponha outro if no lugar do senão.
+
+nota = 7
+if:{nota >= 9, {
+    print:{"Lição 5: excelente"}
+}, if:{nota >= 6, {
+    print:{"Lição 5: aprovado"}
+}, {
+    print:{"Lição 5: reprovado"}
+}}}
+
+
+# -----------------------------------------------------
+# LIÇÃO 6 — Laços: for e while
+# -----------------------------------------------------
+#   for:{ variável, coisa_iterável, {corpo} }
+#   while:{ condição, {corpo} }
+# break:{} e continue:{} funcionam como no Python.
+
+for:{i, range:{3}, {
+    print:{"Lição 6 for:", i}
+}}
+
+for:{[chave, valor], pessoa:items:{}, {
+    print:{f"  {chave} = {valor}"}
+}}
+
+n = 0
+while:{True, {
+    n = n + 1
+    if:{n == 2, {continue:{}}}
+    if:{n > 4, {break:{}}}
+    print:{"Lição 6 while:", n}
+}}
+
+
+# -----------------------------------------------------
+# LIÇÃO 7 — Funções
+# -----------------------------------------------------
+#   fn:{ {parâmetros}, {corpo} }
+# return:{valor} devolve o resultado.
+
+soma = fn:{{a, b}, {
+    return:{a + b}
+}}
+print:{"Lição 7:", soma:{2, 3}}
+
+# Valor padrão, argumento por nome, *resto e **extras
+saudar = fn:{{nome, saudacao = "Oi", *outros, **opcoes}, {
+    return:{f"{saudacao}, {nome}! outros={outros} opções={opcoes}"}
+}}
+print:{saudar:{"Ana"}}
+print:{saudar:{"Bia", saudacao = "Olá"}}
+print:{saudar:{"Caio", "E aí", 1, 2, cor = "azul"}}
+
+# Funções são valores: dá pra passar pra outras funções
+dobro = fn:{{x}, {return:{x * 2}}}
+print:{map:{dobro, [1, 2, 3]}}
+print:{filter:{fn:{{x}, {return:{x > 1}}}, [1, 2, 3]}}
+print:{sorted:{["bb", "a", "ccc"], key = len, reverse = True}}
+
+# Recursão
+fatorial = fn:{{n}, {
+    if:{n <= 1, {return:{1}}}
+    return:{n * fatorial:{n - 1}}
+}}
+print:{"fatorial de 10:", fatorial:{10}}
+
+
+# -----------------------------------------------------
+# LIÇÃO 8 — Escopo e o operador :=
+# -----------------------------------------------------
+# Dentro de uma função,  x = ...  cria uma variável NOVA local.
+# Para alterar uma variável de fora, use  x := ...
+
+total = 0
+somar_errado = fn:{{}, {total = 100}}    # cria outro "total" lá dentro
+somar_certo  = fn:{{}, {total := 100}}   # altera o total de fora
+somar_errado:{}
+print:{"Lição 8 (=):", total}
+somar_certo:{}
+print:{"Lição 8 (:=):", total}
+
+# Uso clássico: contador com closure
+criar_contador = fn:{{}, {
+    contagem = 0
+    return:{fn:{{}, {
+        contagem := contagem + 1
+        return:{contagem}
+    }}}
+}}
+proximo = criar_contador:{}
+proximo:{}, proximo:{}
+print:{"contador:", proximo:{}}
+
+
+# -----------------------------------------------------
+# LIÇÃO 9 — Classes
+# -----------------------------------------------------
+#   class:{ ...corpo... }
+# init é o construtor. Os métodos recebem self explicitamente.
+# Atributos do objeto:  self:nome
+
+Animal = class:{
+    init = fn:{{self, nome}, {
+        self:nome = nome
+    }}
+
+    falar = fn:{{self}, {
+        return:{f"{self:nome} faz um barulho"}
+    }}
+
+    # __str__ define como o objeto aparece no print
+    __str__ = fn:{{self}, {
+        return:{f"Animal({self:nome})"}
+    }}
+}
+
+bicho = Animal:{"Totó"}
+print:{"Lição 9:", bicho, bicho:falar:{}}
+
+
+# -----------------------------------------------------
+# LIÇÃO 10 — Herança
+# -----------------------------------------------------
+# Coloque a classe-mãe no começo do corpo.
+# super:{Classe, self} acessa os métodos da mãe.
+
+Cachorro = class:{ Animal
+    init = fn:{{self, nome, raca = "vira-lata"}, {
+        super:{Cachorro, self}:init:{nome}
+        self:raca = raca
+    }}
+
+    falar = fn:{{self}, {
+        return:{f"{self:nome} ({self:raca}) diz au au"}
+    }}
+}
+
+rex = Cachorro:{"Rex", raca = "labrador"}
+print:{"Lição 10:", rex:falar:{}}
+print:{isinstance:{rex, Animal}, isinstance:{rex, Cachorro}}
+
+
+# -----------------------------------------------------
+# LIÇÃO 11 — Operadores nos seus objetos
+# -----------------------------------------------------
+# Igual ao Python: __add__ (+), __eq__ (==), __lt__ (<),
+# __len__ (len), __getitem__ ([ ]), __iter__ (for)...
+
+Vetor = class:{
+    init = fn:{{self, x, y}, {self:x = x, self:y = y}}
+    __add__ = fn:{{self, outro}, {
+        return:{Vetor:{self:x + outro:x, self:y + outro:y}}
+    }}
+    __str__ = fn:{{self}, {return:{f"Vetor({self:x}, {self:y})"}}}
+}
+print:{"Lição 11:", Vetor:{1, 2} + Vetor:{10, 20}}
+
+
+# -----------------------------------------------------
+# LIÇÃO 12 — Erros: try e raise
+# -----------------------------------------------------
+#   try:{ {código},
+#         erro = TipoDoErro, {trata esse tipo},
+#         erro, {trata qualquer outro},
+#         {sempre roda no final (finally)} }
+# Tudo depois do primeiro bloco é opcional.
+
+try:{
+    {x = 10 / 0},
+    e = ZeroDivisionError, {print:{"Lição 12: não dá pra dividir por zero"}},
+    e, {print:{"outro erro:", e}},
+    {print:{"  (finally sempre roda)"}}
+}
+
+# raise:{...} lança um erro (throw:{...} é a mesma coisa)
+verificar_idade = fn:{{i}, {
+    if:{i < 0, {raise:{ValueError:{"idade negativa"}}}}
+    return:{i}
+}}
+try:{{verificar_idade:{-5}}, e, {print:{"  pegou:", e}}}
+
+# Dá pra lançar qualquer valor, até um dicionário
+try:{{raise:{[codigo = 404]}}, e, {print:{"  código:", e["codigo"]}}}
+
+# Seus próprios tipos de erro com classes
+ErroSaldo = class:{init = fn:{{self, falta}, {self:falta = falta}}}
+try:{
+    {raise:{ErroSaldo:{50}}},
+    e = ErroSaldo, {print:{"  faltam", e:falta, "reais"}}
+}
+
+
+# -----------------------------------------------------
+# LIÇÃO 13 — Eventos e o seletor all
+# -----------------------------------------------------
+# event:{...} guarda um bloco para rodar depois.
+# lista[all]:{} dispara todos os eventos de uma lista.
+
+ao_iniciar = [
+    event:{print:{"Lição 13: carregando..."}},
+    event:{print:{"  pronto!"}}
+]
+ao_iniciar[all]:{}
+
+
+# -----------------------------------------------------
+# LIÇÃO 14 — Organizando em arquivos: context
+# -----------------------------------------------------
+# Crie um arquivo  matematica.zyn  na mesma pasta:
+#
+#     quadrado = fn:{{x}, {return:{x * x}}}
+#
+# E use em outro arquivo:
+#
+#     context matematica                 -> matematica:quadrado:{4}
+#     context matematica as m            -> m:quadrado:{4}
+#     context matematica all             -> quadrado:{4}
+#     context pasta:arquivo              -> pasta/arquivo.zyn
+#
+# Ele procura primeiro em ~/zybin/ e depois na pasta do arquivo.
+# Bibliotecas que você usa em todo projeto: coloque em ~/zybin/.
+#
+# Código que só deve rodar quando o arquivo é o principal:
+if:{__name__ == "__main__", {
+    print:{"Lição 14: este é o arquivo principal"}
+}}
+
+
+# -----------------------------------------------------
+# LIÇÃO 15 — Extras
+# -----------------------------------------------------
+print:{"Lição 15:", sqrt:{16}, floor:{2.7}, PI}    # math já vem pronto
+print:{every:{[1, 2, 3]}, any:{[0, 0, 1]}}         # every = all do Python
+zyn:{"criado_por_texto = 42"}                      # roda código Zyn de um texto
+print:{criado_por_texto}
+
+print:{"Fim! Agora tente o desafio no final do arquivo."}
+
+
+# =====================================================
+#  DESAFIO
+#  1. Crie uma classe ContaBancaria com saldo, depositar e sacar.
+#  2. sacar deve dar raise:{...} se não tiver saldo.
+#  3. Use try para tratar o erro.
+#  4. Coloque a classe em banco.zyn e use com  context banco.
+# =====================================================

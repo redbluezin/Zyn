@@ -1,0 +1,6 @@
+context socket
+c = socket:connect:{"localhost", 4443, tls = True, ca = "cert.pem"}
+print:{c:tlsinfo:{}}
+c:send:{"Zyn\n"}
+print:{c:recvline:{}}
+c:close:{}

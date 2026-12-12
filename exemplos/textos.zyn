@@ -1,0 +1,5 @@
+palavras = []
+for:{i, range:{200000}, {palavras:append:{f"item{i % 100}"}}}
+conta = [=]
+for:{p, palavras, {conta[p] = conta:get:{p, 0} + 1}}
+print:{len:{conta}, conta["item7"]}

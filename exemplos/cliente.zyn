@@ -1,0 +1,22 @@
+context socket
+context json
+context time
+for:{m, ["olá, mundo!", "segunda conexão"], {
+  c = socket:connect:{"127.0.0.1", 47831}
+  c:send:{json:dumps:{[msg = m]} + "\n"}
+  print:{"cliente recebeu:", json:loads:{c:recvline:{}}}
+  c:close:{}
+}}
+
+# erros
+try:{{socket:connect:{"127.0.0.1", 1}}, e = IOError, {print:{"erro:", e}}}
+try:{{socket:connect:{"127.0.0.1", 99999}}, e = ValueError, {print:{"erro:", e}}}
+x = socket:socket:{}
+x:close:{}
+try:{{x:send:{"a"}}, e = IOError, {print:{"erro:", e}}}
+y = socket:server:{47832, host = "127.0.0.1"}
+y:settimeout:{0.2}
+t0 = time:monotonic:{}
+try:{{y:accept:{}}, e = IOError, {print:{"erro:", e, time:monotonic:{} - t0 < 1}}}
+y:close:{}
+print:{type:{x}, socket:gethostname:{} != ""}

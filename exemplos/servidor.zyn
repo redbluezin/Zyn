@@ -1,0 +1,13 @@
+context socket
+context json
+s = socket:server:{47831, host = "127.0.0.1"}
+print:{"servidor ouvindo"}
+for:{i, range:{2}, {
+  [conn, addr] = s:accept:{}
+  pedido = json:loads:{conn:recvline:{}}
+  resposta = [eco = pedido["msg"], tamanho = len:{pedido["msg"]}, n = i]
+  conn:send:{json:dumps:{resposta} + "\n"}
+  conn:close:{}
+}}
+s:close:{}
+print:{"servidor encerrou"}

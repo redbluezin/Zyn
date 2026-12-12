@@ -1,0 +1,35 @@
+# Estresse do coletor de lixo: muita alocação com objetos que precisam sobreviver
+No = class:{
+  init = fn:{{self, v, prox}, {self:v = v, self:prox = prox}}
+}
+lista = None
+for:{i, range:{20000}, {lista = No:{[i, f"n{i}", [x = i]], lista}}}
+soma = 0
+p = lista
+while:{p, {soma = soma + p:v[0] + p:v[2]["x"], p = p:prox}}
+print:{"soma", soma}
+
+contadores = []
+for:{i, range:{2000}, {
+  criar = fn:{{inicio}, {c = inicio, return:{fn:{{}, {c := c + 1, return:{c}}}}}}
+  contadores:append:{criar:{i}}
+}}
+total = 0
+for:{c, contadores, {c:{}, total = total + c:{}}}
+print:{"closures", total}
+
+d = [=]
+for:{i, range:{50000}, {d[f"k{i % 997}"] = [i, str:{i}]}}
+print:{"dict", len:{d}, d["k5"]}
+
+textos = []
+for:{i, range:{30000}, {textos:append:{str:{i} * 3}}}
+print:{"textos", len:{"":join:{textos}}}
+
+ordenada = sorted:{map:{fn:{{x}, {return:{(x * 7919) % 10007}}}, range:{10000}}}
+print:{"sorted", ordenada[0], ordenada[-1], ordenada[5000]}
+
+prof = fn:{{n}, {if:{n == 0, {return:{0}}}, return:{1 + prof:{n - 1}}}}
+print:{"recursão", prof:{15000}}
+
+try:{{prof:{50000}}, e = RecursionError, {print:{"limite ok:", type:{e}:__name__}}}

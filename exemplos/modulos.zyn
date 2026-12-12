@@ -1,0 +1,37 @@
+context json
+context time
+context time as t2
+context json all
+
+dados = [nome = "Ana", idade = 30, notas = [9.5, 8, None], ativo = True, "acentuação" = "olá\n\"mundo\" é", vazio = [=], lista = []]
+texto = json:dumps:{dados}
+print:{texto}
+print:{json:dumps:{dados, indent = 2}}
+volta = json:loads:{texto}
+print:{volta == dados, volta["notas"], volta:nome}
+print:{loads:{'{"a": [1, 2.5, -3e2, true, false, null, "\\u00e9\\ud83d\\ude00"], "b": {}}'}}
+print:{dumps:{[1, 2, 3]}, dumps:{"x"}, dumps:{None}, dumps:{[1 = "a"]}}
+
+for:{ruim, ['{"a": }', '[1, 2', '{"a" 1}', '01', '"abc', '[1,]', 'nul', '{} x', ''], {
+  try:{{loads:{ruim}}, e = ValueError, {print:{"erro:", e}}}
+}}
+try:{{dumps:{[x = fn:{{}, {}}]}}, e = TypeError, {print:{"erro:", e}}}
+try:{{dumps:{INF}}, e = ValueError, {print:{"erro:", e}}}
+
+f = open:{"/tmp/zyn_exemplo.json", "w"}
+json:dump:{[a = [1, 2]], f, indent = 1}
+f:close:{}
+g = open:{"/tmp/zyn_exemplo.json"}
+print:{json:load:{g}}
+g:close:{}
+
+a = time:time:{}
+time:sleep:{0.05}
+b = time:monotonic:{}
+print:{"tempo ok:", a > 1700000000, t2:time:{} >= a}
+lt = time:localtime:{0}
+print:{lt["year"] >= 1969, len:{lt}}
+print:{time:strftime:{"%Y-%m-%d", 86400 * 365}}
+print:{len:{time:now:{}}, time:mktime:{[year = 2020, month = 1, day = 1]} > 1577000000}
+try:{{time:sleep:{-1}}, e, {print:{"erro:", e}}}
+try:{{time:nada}, e, {print:{"erro:", type:{e}:__name__}}}

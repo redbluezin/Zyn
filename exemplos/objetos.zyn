@@ -1,0 +1,7 @@
+P = class:{
+  init = fn:{{self, x, y}, {self:x = x, self:y = y}}
+  soma = fn:{{self}, {return:{self:x + self:y}}}
+}
+t = 0
+for:{i, range:{300000}, {t = t + P:{i, 1}:soma:{}}}
+print:{t}
