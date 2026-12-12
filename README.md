@@ -57,7 +57,7 @@ print:{fib:{30}}        # 832040, em cerca de 0,2 s
 Você só precisa de um compilador C (gcc ou clang) e do `make`:
 
 ```
-git clone https://github.com/ZinonSK/zyn.git
+git clone https://github.com/redbluezin/Zyn.git
 cd zyn
 make
 sudo make install       # opcional: instala o comando "zyn" em /usr/local/bin
