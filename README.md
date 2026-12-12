@@ -58,10 +58,14 @@ Você só precisa de um compilador C (gcc ou clang) e do `make`:
 
 ```
 git clone https://github.com/redbluezin/Zyn.git
-cd zyn
+cd Zyn
 make
-sudo make install       # opcional: instala o comando "zyn" em /usr/local/bin
+sudo make install       # opcional: instala os comandos "zyn" e "zynst" em /usr/local/bin
 ```
+
+O `make install` coloca o `zyn` (e o `zynst`, o instalador de bibliotecas, que
+acompanha o repositório) no `PATH`. Para instalar sem `sudo`, ou em outra
+pasta, use `make install PREFIX=$HOME/.local`. Para remover: `make uninstall`.
 
 Funciona em **Linux** e **macOS**. No Windows, use WSL ou MSYS2.
 

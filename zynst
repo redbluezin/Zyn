@@ -1,0 +1,28 @@
+import requests
+from sys import argv
+from pathlib import Path
+import os
+import time
+
+path = Path("~/zybin").expanduser()
+path.mkdir(parents=True, exist_ok=True)
+
+if len(argv) == 3 :
+    if argv[1] == "install" :
+        code = requests.get(f"https://raw.githubusercontent.com/redbluezin/zyn-libs-oficial-repo/main/{argv[2]}")
+        print("conectando....", end="")
+        time.sleep(0.2)
+        if code.status_code == 200 :
+            print("Conectado")
+            file = path / argv[2]
+            file.parent.mkdir(parents=True, exist_ok=True)
+            with open(file, "w") as w:
+                w.write(code.text)
+        else :
+            print("Infelizmente não encontramos esta Lib")
+    if argv[1] == "uninstall" :
+        os.remove(path/argv[2])
+    else :
+        print("Não Encontramos este metodo, ultilize algum dos metodos principais:\n install")
+else :
+    print("formato não reconhecido, ultilize: \n     zynst (metodo) (lib)")
