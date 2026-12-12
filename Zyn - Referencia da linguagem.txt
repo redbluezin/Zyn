@@ -1,0 +1,1193 @@
+==============================================================================
+ZYN — REFERÊNCIA COMPLETA DA LINGUAGEM  (versão 1.0-c, interpretador em C)
+==============================================================================
+
+Este manual descreve tudo o que a linguagem Zyn oferece: sintaxe, tipos,
+operadores, estruturas de controle, funções, classes, erros, todas as
+funções embutidas, todos os métodos, e os módulos json, time, socket e math.
+
+ÍNDICE
+   1. Visão geral e a regra de ouro (os dois-pontos)
+   2. Executando programas (linha de comando e REPL)
+   3. Estrutura do código: comentários, linhas, vírgulas
+   4. Valores e tipos
+   5. Literais: números, textos, f-strings, listas, dicionários
+   6. Variáveis, atribuição e escopo (= e :=)
+   7. Operadores e precedência
+   8. Indexação, fatias (slice) e o seletor all
+   9. Estruturas de controle: if, while, for, break, continue
+  10. Funções (fn)
+  11. Classes, herança e métodos especiais
+  12. Erros: try, raise e a hierarquia de exceções
+  13. Eventos (event)
+  14. Módulos: context
+  15. Outras formas especiais: zyn, globals, locals
+  16. Funções embutidas (A–Z por assunto)
+  17. Matemática (math)
+  18. Métodos de texto
+  19. Métodos de lista
+  20. Métodos de dicionário
+  21. Arquivos (open) e seus métodos
+  22. Módulo json
+  23. Módulo time
+  24. Módulo socket (TCP, IPv4, com TLS/SSL)
+  25. Formatação de números em f-strings (mini-linguagem após "|")
+  26. Limites, curiosidades e armadilhas
+  27. Mensagens de erro mais comuns
+
+
+==============================================================================
+1. VISÃO GERAL E A REGRA DE OURO
+==============================================================================
+
+Em Zyn quase tudo se escreve com dois-pontos:
+
+    coisa:{argumentos}     executa a coisa (chamada)       ~ coisa(args)
+    coisa:nome             pega o atributo "nome" da coisa ~ coisa.nome
+
+Isso vale para funções, métodos, classes, if, while, for, try, etc.
+Os argumentos ficam entre chaves e são separados por vírgula OU quebra de
+linha. Blocos de código também são chaves: { ... }.
+
+    print:{"olá"}                  # função
+    "abc":upper:{}                 # método (atributo upper, depois chamada)
+    pessoa:nome                    # atributo
+    if:{x > 3, {print:{"grande"}}} # "if" também é uma chamada
+
+Exemplos mínimos:
+
+    nome = "Ana"
+    print:{f"Olá, {nome}!"}
+
+    soma = fn:{{a, b}, {return:{a + b}}}
+    print:{soma:{2, 3}}
+
+
+==============================================================================
+2. EXECUTANDO PROGRAMAS
+==============================================================================
+
+    ./zyn programa.zyn      roda um arquivo
+    ./zyn                   abre o REPL (modo interativo)
+    ./zyn --version         mostra a versão   (também: -v)
+
+REPL:
+  - Prompt "zyn> ". Se algum ( [ { ficou aberto, o prompt vira "...  " e a
+    leitura continua até fechar.
+  - Para sair, digite  exit  sozinho numa linha (ou Ctrl+D).
+
+Compilar:   make            (precisa de gcc/clang)
+            sudo make install     instala como comando "zyn"
+            make TARGET=aarch64-macos / make release   (precisa do Zig)
+            make debug      compila com AddressSanitizer
+            (TLS não exige nada na compilação: a OpenSSL é carregada em
+             tempo de execução, veja a seção 24)
+
+Variáveis de ambiente de depuração:
+    ZYN_GCSTRESS=1   coleta lixo a cada 4 KB (acha bugs de memória)
+    ZYN_NOGC=1       desliga o coletor de lixo
+
+Código de saída: 0 se o programa terminou bem; 1 se terminou com erro não
+tratado (o erro é impresso em stderr, veja seção 12) ou se o arquivo não abre.
+
+Variáveis predefinidas em cada arquivo:
+    __name__   "__main__" no arquivo principal; nos módulos, o nome do módulo
+    __file__   caminho completo do arquivo em execução
+
+Padrão clássico para código que só roda no arquivo principal:
+    if:{__name__ == "__main__", { main:{} }}
+
+
+==============================================================================
+3. ESTRUTURA DO CÓDIGO
+==============================================================================
+
+Comentários:  tudo depois de # até o fim da linha.
+
+Instruções: uma por linha. Dentro de { } (blocos e argumentos) a quebra de
+linha OU a vírgula separam itens:
+
+    self:x = x, self:y = y        # duas instruções na mesma linha
+
+Dentro de [ ] e ( ) as quebras de linha são ignoradas (listas e expressões
+podem ocupar várias linhas).
+
+Nomes (identificadores): letras, dígitos e _, não começando por dígito.
+Letras acentuadas e qualquer caractere não-ASCII são aceitos em nomes
+(ex.: média, situação).
+
+Palavras com significado especial (formas especiais chamadas com ":{...}"):
+    fn  class  event  if  while  for  return  break  continue
+    raise (ou throw)  try  globals  locals  zyn
+Palavras-operador: and  or  not  in  (e "not in")
+Palavras de comando de arquivo: context  as  all
+Constantes: True  False  None  all
+
+Não há ponto-e-vírgula, nem indentação significativa, nem "else/elif"
+como palavras (veja seção 9).
+
+
+==============================================================================
+4. VALORES E TIPOS
+==============================================================================
+
+    Tipo      Nome (type)     Exemplo
+    -------   -------------   ----------------------------------------
+    nada      NoneType        None
+    lógico    bool            True, False
+    inteiro   int             42            (64 bits com sinal)
+    decimal   float           3.14, 1e-3
+    texto     str             "abc", 'abc'  (UTF-8)
+    lista     list            [1, 2, 3]
+    dicionário dict           [nome = "Ana", idade = 20]   (mantém a ordem)
+    intervalo range           range:{10}
+    função    function        fn:{{x}, {return:{x}}}
+    classe    <nome da classe>  class:{ ... }
+    arquivo   arquivo         open:{"x.txt"}
+    socket    socket          socket:connect:{...}
+    contexto  context         módulo importado
+    evento    evento          event:{ ... }
+    bloco     bloco           { ... } usado como valor
+
+Verdadeiro/falso (truthiness) — são FALSOS: None, False, 0, 0.0, texto vazio,
+lista vazia, dicionário vazio, range vazio. Todo o resto é verdadeiro. Em
+objetos de classes: usa __bool__ se existir; senão __len__ (0 = falso); senão
+é verdadeiro.
+
+bool é subtipo de int: True == 1, False == 0, True + True == 2.
+
+Inteiros têm 64 bits. Estourar o limite dá OverflowError (não cresce
+indefinidamente). Literais inteiros aceitam até 19 dígitos.
+
+Igualdade (==):
+  - números comparam por valor (1 == 1.0 é True)
+  - textos, listas e dicionários comparam por conteúdo (recursivamente)
+  - objetos de classes: usa __eq__ se existir, senão identidade
+  - tipos diferentes (fora números) nunca são iguais
+
+Textos são bytes UTF-8 "seguros" (podem guardar qualquer dado, inclusive \0).
+len, índices, fatias, find, ord/chr contam CARACTERES, não bytes.
+
+
+==============================================================================
+5. LITERAIS
+==============================================================================
+
+5.1 Números
+    42   3.14   2.5e-3   1E10
+    Não existem literais hexadecimais, binários, com _ ou sufixos.
+    Número negativo é o operador unário - aplicado: -5.
+
+5.2 Textos
+    "aspas duplas"   'aspas simples'
+    Escapes:  \n  \t  \r  \0  \\  \'  \"  \xHH (byte/caractere de 2 hex)
+              \uHHHH (caractere Unicode, exatamente 4 dígitos hex)
+    Qualquer outro \x é mantido como está (barra + letra).
+    Texto NÃO atravessa linhas (não há aspas triplas): escreva \n.
+    Concatenação: "a" + "b".   Repetição: "ab" * 3.
+
+5.3 f-strings
+    f"Olá, {nome}! Você tem {idade + 1} anos e mede {altura | .2f} m"
+    - Dentro de { } vai qualquer expressão Zyn (inclusive chamadas com :{...}).
+    - A formatação vem DEPOIS de um | (barra vertical), porque o : já é usado
+      pela linguagem. Veja a mini-linguagem na seção 25.
+    - Para escrever chaves literais: {{  e  }}
+    Exemplo:  f"{x | 05d}  {preco | ,.2f}  {nome | >10}  {taxa | .1%}"
+
+5.4 Listas
+    [1, 2, 3]     []     [1, [2, 3], "x"]
+    Itens podem vir separados por vírgula ou quebra de linha.
+    Desempacotar com * dentro da lista:  [0, *outra, 9]
+
+5.5 Dicionários  (listas com  chave = valor)
+    pessoa = [nome = "Ana", idade = 20]
+    vazio  = [=]                       # dicionário vazio (não use [])
+    outro  = ["acentuação" = 1, 10 = "dez", (1 + 1) = "dois"]
+    - Se a chave é um NOME simples, vira texto: [nome = 1] == ["nome" = 1].
+    - Qualquer outra expressão é avaliada e usada como chave (texto, número,
+      None, True/False...). Chaves precisam ser "hashable" (não listas).
+    - Misturar itens de lista e de dicionário dá erro.
+    - Mesclar outro dicionário com **:  [a = 1, **outro]
+    - O dicionário mantém a ordem de inserção.
+
+5.6 Blocos
+    { ... } é um bloco de código. É o corpo de if/while/for/fn/try/event.
+    Também pode ser guardado numa variável e passado depois:
+        corpo = {print:{"oi"}}
+        if:{True, corpo}
+
+
+==============================================================================
+6. VARIÁVEIS, ATRIBUIÇÃO E ESCOPO
+==============================================================================
+
+    x = 10                      cria/altera variável
+    [a, b] = [1, 2]             desempacota
+    [primeiro, *resto] = [1, 2, 3, 4]    * pega o resto (só um * permitido)
+    lista[0] = 5                atribui por índice
+    obj:campo = 5               atribui atributo
+    dic["chave"] = 1            atribui chave
+    dic:chave = 1               idem (atributo de dicionário = chave)
+
+Escopo:
+  - Dentro de uma função, "x = ..." SEMPRE cria uma variável local nova.
+  - Para alterar uma variável de fora (função que a envolve ou o escopo
+    global) use  x := valor
+  - Blocos de if, while, for, try e event NÃO criam escopo novo: usam o mesmo
+    escopo de quem os contém. A variável do for e a do "erro" do try
+    continuam existindo depois.
+  - Closures funcionam: funções guardam o ambiente onde foram criadas.
+
+    total = 0
+    errado = fn:{{}, {total = 100}}     # cria outro total, local
+    certo  = fn:{{}, {total := 100}}    # altera o total de fora
+
+    contador = fn:{{}, {
+        n = 0
+        return:{fn:{{}, { n := n + 1, return:{n} }}}
+    }}
+
+Nome ainda não definido: NameError "'x' não definido".
+Um nome atribuído a uma função/classe anônima passa a ser o nome dela
+(aparece em mensagens de erro e em __name__).
+
+
+==============================================================================
+7. OPERADORES E PRECEDÊNCIA   (do mais fraco para o mais forte)
+==============================================================================
+
+    1   or                      devolve o 1º valor verdadeiro (curto-circuito)
+    2   and                     devolve o 1º valor falso (curto-circuito)
+    3   == != < > <= >=  in  not in
+    4   +  -
+    5   *  /  //  %
+    6   **                      associa à DIREITA;  -2 ** 2 == -4
+    --  not x                   nega (aplica-se à expressão de comparação:
+                                "not a == b" significa not (a == b))
+    --  -x  +x                  unários
+
+Observações importantes:
+  - and/or devolvem um dos operandos (não só True/False):  None or "x" -> "x"
+  - Comparações NÃO encadeiam: 1 < x < 3 não significa o que parece.
+    Escreva  1 < x and x < 3.
+  - /  sempre devolve float:  10 / 2 == 5.0
+  - // divisão inteira (arredonda para baixo; vale -7 // 2 == -4)
+  - %  resto com o sinal do divisor (como em Python)
+  - ** com expoente inteiro negativo devolve float; 0 ** negativo dá
+    ZeroDivisionError.
+  - Não existem operadores bit-a-bit (& | ^ ~ << >>), nem += -= etc.
+    Escreva  x = x + 1.
+  - Não existe o operador ternário; use if:{} ou and/or.
+  - Não existe  is  — use == (ou compare id:{a} == id:{b}).
+
+Operações por tipo:
+    número + número, - * / // % **
+    texto + texto            concatena        texto * inteiro   repete
+    lista + lista            concatena        lista * inteiro   repete
+    < > <= >= entre números, entre textos (ordem de bytes UTF-8), entre
+    listas (lexicográfico).
+    x in texto               x precisa ser texto (testa substring)
+    x in lista               igualdade com os itens
+    x in dicionário          testa se é CHAVE
+    x in range               teste aritmético, sem criar a lista
+    x in objeto              usa __contains__ ou __iter__
+
+Operar tipos incompatíveis dá TypeError:
+    "operação '+' não suportada entre 'int' e 'str'"
+(não há conversão automática: use str:{n} ou f"{n}").
+
+
+==============================================================================
+8. INDEXAÇÃO, FATIAS E O SELETOR all
+==============================================================================
+
+Índices começam em 0; negativos contam do fim (-1 = último).
+
+    lista[0]   lista[-1]   texto[2]   dic["chave"]   range:{10}[3]
+
+Índice fora do intervalo: IndexError ("índice de lista fora do intervalo").
+Chave que não existe: KeyError ("chave não encontrada: 'x'").
+
+Atribuição por índice:
+    lista[i] = v     se i >= tamanho, a lista CRESCE sozinha e as posições
+                     novas ficam None  (frutas[5] = "kiwi")
+    dic[k] = v       cria/altera a chave
+
+Fatias (slice) — não existe a sintaxe a:b; usa-se slice:{início, fim, passo}
+com None para "omitido":
+
+    lista[slice:{1, 3}]          do índice 1 até antes do 3
+    lista[slice:{2}]             slice:{x} com 1 argumento = só o FIM  (até 2)
+    lista[slice:{None, None, -1}] invertida
+    texto[slice:{0, 3}]          funciona igual em textos
+    lista[slice:{None, None, 2}] de dois em dois
+
+Índices de fatia fora do intervalo são ajustados (não dão erro). Passo 0 dá
+ValueError.
+
+O seletor all (executar todos):
+    eventos[all]:{}      executa todos os EVENTOS de uma lista (ou os valores
+                         de um dicionário). Itens que não são eventos são
+                         ignorados. Não se pode atribuir com [all] = ...
+
+
+==============================================================================
+9. ESTRUTURAS DE CONTROLE
+==============================================================================
+
+Todas são chamadas com ":{...}" e blocos { }. Não criam escopo novo.
+
+--- if ---------------------------------------------------------------------
+    if:{ condição, {então} }
+    if:{ condição, {então}, {senão} }
+    if:{ c1, {A}, if:{ c2, {B}, {C} } }       # "else if": um if no lugar do senão
+
+    nota = 7
+    if:{nota >= 9, {
+        print:{"excelente"}
+    }, if:{nota >= 6, {
+        print:{"aprovado"}
+    }, {
+        print:{"reprovado"}
+    }}}
+
+--- while ------------------------------------------------------------------
+    while:{ condição, {corpo} }
+
+--- for --------------------------------------------------------------------
+    for:{ variável, iterável, {corpo} }
+    for:{ [a, b], lista_de_pares, {corpo} }     # desempacota cada item
+
+    O iterável pode ser: lista, texto (caractere a caractere), dicionário
+    (percorre as CHAVES), range, ou objeto com __iter__.
+
+    for:{i, range:{3}, {print:{i}}}                 # 0 1 2
+    for:{k, dic:keys:{}, {print:{k}}}
+    for:{[chave, valor], dic:items:{}, {print:{chave, valor}}}
+    for:{[i, x], enumerate:{lista}, {print:{i, x}}}
+
+--- break / continue / return ---------------------------------------------
+    break:{}        sai do laço mais próximo
+    continue:{}     pula para a próxima volta
+    return:{valor}  sai da função (return:{} devolve None)
+    Só podem aparecer como instrução (não dentro de expressões) e dentro do
+    contexto certo (laço / função); fora dele: erro.
+
+Uma função sem return devolve None (não devolve a última expressão).
+
+
+==============================================================================
+10. FUNÇÕES
+==============================================================================
+
+    nome = fn:{ {parâmetros}, {corpo} }
+
+Parâmetros (dentro do primeiro { }):
+    a, b                    obrigatórios
+    c = 10                  com valor padrão (avaliado na criação da função)
+    *resto                  recebe os argumentos posicionais extras (lista)
+    **opcoes                recebe argumentos nomeados extras (dicionário)
+
+Regras:
+  - Parâmetros com padrão vêm depois dos sem padrão.
+  - Parâmetros depois de *resto só podem ser passados POR NOME.
+  - Nada pode vir depois de **opcoes.
+  - Nomes repetidos dão erro.
+
+Chamada:
+    f:{1, 2}                posicionais
+    f:{1, c = 5}            nomeados
+    f:{*lista}              espalha lista nos argumentos
+    f:{**dic}               espalha dicionário como argumentos nomeados
+
+    saudar = fn:{{nome, saudacao = "Oi", *outros, **opcoes}, {
+        return:{f"{saudacao}, {nome}! outros={outros} opcoes={opcoes}"}
+    }}
+    saudar:{"Ana"}
+    saudar:{"Bia", saudacao = "Olá"}
+    saudar:{"Caio", "E aí", 1, 2, cor = "azul"}
+
+Funções são valores: podem ser guardadas, passadas e devolvidas. Têm o
+atributo __name__ (texto ou None se anônima).
+
+Recursão: o limite é de 20 000 chamadas aninhadas; passou disso dá
+RecursionError ("recursão profunda demais"). Funções que não criam
+fn/class/event/blocos-como-valor guardam as variáveis na pilha do C e por isso
+são muito rápidas.
+
+Erros de chamada (TypeError):
+    "f: falta o argumento 'x'"
+    "f: esperados até N argumentos, recebidos M"
+    "f: argumento desconhecido 'z'"
+    "f: 'x' recebido duas vezes"
+
+
+==============================================================================
+11. CLASSES
+==============================================================================
+
+    Nome = class:{
+        init = fn:{{self, a, b = 0}, { self:a = a, self:b = b }}
+        metodo = fn:{{self}, { return:{self:a + self:b} }}
+        constante = 42                      # atributo da classe
+    }
+
+    obj = Nome:{1, 2}        # chamar a classe cria o objeto (e roda init)
+    obj:metodo:{}            # 3
+    obj:a                    # atributo do objeto
+    obj:a = 10               # altera atributo
+    Nome:constante           # atributo da classe
+
+Regras:
+  - init é o construtor (se não existir e você passar argumentos: TypeError
+    "a classe X não aceita argumentos"). Aceita argumentos nomeados.
+  - Métodos recebem self EXPLICITAMENTE como primeiro parâmetro.
+  - Atributos do objeto são criados ao atribuir  self:nome = valor.
+  - O corpo da classe é um bloco de instruções; return/break não são
+    permitidos nele.
+  - A classe ganha o nome da primeira variável a que é atribuída.
+  - Classes têm __name__ (texto). type:{obj} devolve a classe do objeto.
+
+Herança: coloque a(s) classe(s)-mãe como primeiras linhas do corpo:
+
+    Cachorro = class:{ Animal
+        init = fn:{{self, nome, raca = "vira-lata"}, {
+            super:{Cachorro, self}:init:{nome}      # chama o init da mãe
+            self:raca = raca
+        }}
+    }
+    # herança múltipla: class:{ A  B  corpo... }  (cada uma numa linha/virgula)
+
+  - Busca de atributos/métodos segue a ordem: a classe, depois as mães.
+  - super:{Classe, self}:metodo:{args} chama o método da próxima classe
+    na ordem de herança.
+  - isinstance:{obj, Animal}  -> True para a classe e suas mães.
+
+Funções para atributos dinâmicos:
+    hasattr:{obj, "x"}   getattr:{obj, "x"}   getattr:{obj, "x", padrao}
+    setattr:{obj, "x", valor}
+
+--- Métodos especiais (nomes fixos) ---------------------------------------
+    __str__           texto para print/str/f-string
+    __repr__          texto para repr e para listas/dicionários
+                      (se só existir __str__, ele também é usado como repr)
+    __add__ __sub__ __mul__ __truediv__ (/) __floordiv__ (//) __mod__ __pow__
+    __radd__ __rsub__ __rmul__ __rtruediv__ __rfloordiv__ __rmod__ __rpow__
+                      versões "pelo lado direito" (quando o da esquerda não
+                      sabe operar com o seu objeto)
+    __eq__ __ne__ __lt__ __gt__ __le__ __ge__     comparações
+    __neg__           -obj
+    __len__           len:{obj}  (também usado como verdadeiro/falso)
+    __bool__          verdadeiro/falso
+    __getitem__       obj[i]
+    __setitem__       obj[i] = v
+    __contains__      x in obj
+    __iter__          for / list / sorted... (deve devolver uma lista ou
+                      iterável)
+    __Call__          torna o objeto chamável:  obj:{args}
+    __Get__           intercepta TODA leitura de atributo: __Get__:{self, nome}
+    __Set__           intercepta TODA escrita de atributo: __Set__:{self, nome, valor}
+                      (dentro do hook, acessar self:x funciona normalmente,
+                      sem recursão infinita)
+
+Exemplo:
+    Vetor = class:{
+        init = fn:{{self, x, y}, {self:x = x, self:y = y}}
+        __add__ = fn:{{self, o}, {return:{Vetor:{self:x + o:x, self:y + o:y}}}}
+        __str__ = fn:{{self}, {return:{f"Vetor({self:x}, {self:y})"}}}
+    }
+    print:{Vetor:{1, 2} + Vetor:{10, 20}}      # Vetor(11, 22)
+
+
+==============================================================================
+12. ERROS
+==============================================================================
+
+--- try --------------------------------------------------------------------
+    try:{
+        {código que pode falhar},
+        e = TipoDoErro, {trata esse tipo},
+        e = OutroTipo,  {trata outro},
+        e, {trata QUALQUER outro erro},
+        {finally: sempre roda no final}
+    }
+
+  - Só o primeiro bloco é obrigatório. Depois vêm pares "variável[ = Tipo],
+    {bloco}"; se sobrar um bloco solto no final, ele é o finally.
+  - A variável (e) recebe o erro e continua existindo depois do try.
+  - Os pares são testados na ordem; vale o primeiro que combina.
+  - Tipo pode ser uma classe, ou uma LISTA de classes:  e = [ValueError, TypeError]
+  - "e, {..}" sem tipo pega qualquer coisa.
+  - O finally roda mesmo que ninguém trate o erro, e mesmo que o tratador falhe.
+  - Se ninguém trata, o erro continua subindo.
+
+    try:{{x = 10 / 0}, e = ZeroDivisionError, {print:{"divisão por zero"}}}
+    try:{{int:{"abc"}}, e, {print:{"erro:", e}}}
+
+--- raise / throw ----------------------------------------------------------
+    raise:{ValueError:{"mensagem"}}
+    raise:{ValueError}                   # a classe sozinha também serve
+    raise:{[codigo = 404]}               # qualquer valor pode ser lançado
+    throw:{...}                          # sinônimo de raise
+
+--- Erro não tratado -------------------------------------------------------
+Imprime no stderr e encerra com código 1:
+    Rastro (chamada mais recente por último):
+      arquivo.zyn, linha 12
+      arquivo.zyn, linha 5
+    ValueError: mensagem
+(Se o valor lançado não é uma exceção:  "Erro lançado: <valor>".)
+Erros de sintaxe: "arquivo.zyn, linha N: mensagem".
+
+--- Hierarquia de exceções -------------------------------------------------
+    Exception
+     ├─ ZynError
+     │   ├─ NameError           nome não definido
+     │   ├─ AttributeError      atributo/método/chave de context inexistente
+     │   └─ SyntaxError         código inválido / uso errado de forma especial
+     ├─ ValueError              valor inadequado (ex.: int:{"x"}, json inválido)
+     ├─ TypeError               tipo inadequado, argumentos errados
+     ├─ ZeroDivisionError       / // % ** por zero
+     ├─ IndexError              índice fora do intervalo, pop de lista vazia
+     ├─ KeyError                chave inexistente em dicionário
+     ├─ IOError                 arquivo, socket, EOF no input
+     ├─ RecursionError          mais de 20 000 chamadas aninhadas
+     └─ OverflowError           inteiro além de 64 bits
+    Apelidos: OSError e FileNotFoundError são o mesmo que IOError.
+
+Todo objeto Exception tem:
+    e:message    o texto da mensagem (primeiro argumento)
+    e:args       lista com todos os argumentos
+    str:{e}      a mensagem;  repr:{e}  ->  ValueError('mensagem')
+    type:{e}:__name__   nome da classe do erro
+
+Seus próprios erros — crie classes (de preferência herdando de Exception):
+    ErroSaldo = class:{ Exception
+        init = fn:{{self, falta}, {
+            super:{ErroSaldo, self}:init:{f"faltam {falta}"}
+            self:falta = falta
+        }}
+    }
+    try:{{raise:{ErroSaldo:{50}}}, e = ErroSaldo, {print:{e:falta}}}
+(Também funciona uma classe simples sem herdar de Exception.)
+
+
+==============================================================================
+13. EVENTOS
+==============================================================================
+
+    ev = event:{ print:{"rodou!"} }     # guarda o bloco para rodar depois
+    ev:{}                               # executa (sem argumentos)
+
+  - O evento lembra o escopo onde foi criado.
+  - Se o bloco usa return:{v}, a chamada devolve v.
+  - Chamar com argumentos dá TypeError ("evento não recebe argumentos").
+
+Executar vários de uma vez:
+    ao_iniciar = [ event:{print:{"a"}}, event:{print:{"b"}} ]
+    ao_iniciar[all]:{}          # roda todos, em ordem
+
+
+==============================================================================
+14. MÓDULOS: context
+==============================================================================
+
+    context nome               usa como  nome:coisa
+    context nome as apelido    usa como  apelido:coisa
+    context nome all           traz tudo para o escopo atual (sem prefixo);
+                               nomes começando com _ não são trazidos
+    context pasta:arquivo      carrega pasta/arquivo.zyn
+    context a:b:c as x         níveis de pasta separados por :
+
+Busca do arquivo  nome.zyn :
+    1º  ~/zybin/         (bibliotecas suas, usadas em todo projeto)
+    2º  a pasta do arquivo que está executando o context
+  Se não achar: ZynError "context 'x' não encontrado (procurado em ... e em ...)".
+
+Comportamento:
+  - O arquivo do módulo é executado UMA vez; depois é reaproveitado (cache).
+  - Tudo o que o módulo define fica acessível como atributo: modulo:funcao:{}.
+  - Dentro do módulo, __name__ é o nome do módulo (não "__main__").
+  - Importação circular é tolerada.
+  - Se o módulo falha ao carregar, o erro sobe e o módulo não fica em cache.
+
+Módulos EMBUTIDOS (não procuram arquivo; vêm dentro do executável e têm
+prioridade sobre arquivos .zyn de mesmo nome):   json   time   socket
+    context json
+    context time as t
+    context socket all
+O módulo math já vem pronto (não precisa de context): sqrt:{16} ou
+math:sqrt:{16}.
+
+Atributo inexistente num módulo: AttributeError "context 'x' não possui 'y'".
+
+
+==============================================================================
+15. OUTRAS FORMAS ESPECIAIS
+==============================================================================
+
+    zyn:{"codigo = 42"}      executa código Zyn guardado num texto, NO ESCOPO
+                             ATUAL (as variáveis criadas ficam visíveis)
+    globals:{}               dicionário (CÓPIA) das variáveis globais
+    locals:{}                dicionário (CÓPIA) das variáveis do escopo atual
+    (alterar a cópia não altera as variáveis)
+
+    print:{ if:{...} }       if/while/for/try também podem aparecer onde
+                             há valor; nesse caso valem None.
+
+
+==============================================================================
+16. FUNÇÕES EMBUTIDAS
+==============================================================================
+
+Convenção: nome:{argumentos}  — "[x]" = opcional; "kw" = argumento nomeado.
+
+--- Entrada e saída --------------------------------------------------------
+print:{a, b, ...}  kw: sep = " ", end = "\n"
+        Escreve os valores (via str) separados por sep. Devolve None.
+        print:{1, 2, 3, sep = "-", end = "!\n"}      ->  1-2-3!
+input:{[prompt]}
+        Mostra o prompt e lê uma linha (sem o \n). No fim da entrada: IOError.
+open:{caminho, [modo]}   kw: mode
+        Abre arquivo; modo como no C ("r", "w", "a", "r+", "rb"...). Padrão "r".
+        Erro: IOError "não consegui abrir 'x': ...". Veja seção 21.
+exit:{[código]}
+        Encerra o programa imediatamente (código padrão 0).
+
+--- Tipos e conversões -----------------------------------------------------
+int:{[x], [base]}
+        Sem argumentos: 0. De float: trunca (erro OverflowError se nan/inf/
+        gigante). De bool: 0/1. De texto: aceita espaços nas pontas e sinal;
+        o segundo argumento é a base (int:{"ff", 16} == 255).
+        Texto inválido: ValueError "texto inválido para int: 'x'".
+float:{[x]}        De número ou texto ("3.5", "1e3", "inf", "nan").
+str:{[x]}          Converte para texto (usa __str__ se existir). str:{} == "".
+bool:{[x]}         Verdadeiro/falso conforme a regra da seção 4.
+list:{[x]}         Cópia/convert: de texto (caracteres), dicionário (chaves),
+                   range, lista, objeto com __iter__.
+dict:{[x], **kw}   De dicionário (cópia) ou lista de pares [[k, v], ...];
+                   kw acrescenta chaves:  dict:{a = 1, b = 2}
+range:{fim}  range:{início, fim}  range:{início, fim, passo}
+        Intervalo (não cria a lista). fim é exclusivo. Passo 0: ValueError.
+        Suporta len, [i], in, for.   range:{5}  range:{2, 10, 3}  range:{5, 0, -1}
+slice:{[início], [fim], [passo]}   Usado dentro de [ ]  (seção 8).
+type:{x}           Devolve o tipo: int, float, str, bool, list, dict, range...
+                   (usáveis em isinstance), a CLASSE para objetos; para os
+                   demais, um texto com o nome do tipo.
+repr:{x}           Texto "técnico" do valor (textos com aspas, etc.).
+isinstance:{x, tipo}   tipo pode ser: int float str bool list dict range,
+                   uma classe sua, ou uma LISTA de tipos:
+                   isinstance:{x, [int, float]}
+                   (isinstance:{True, int} é True.)
+callable:{x}       True se dá para chamar (função, método, classe, evento,
+                   objeto com __Call__).
+
+--- Coleções ---------------------------------------------------------------
+len:{x}            Tamanho: texto (em caracteres), lista, dicionário, range,
+                   objeto com __len__.
+min:{lista}  min:{a, b, c}     kw: key = f, default = valor
+max:{lista}  max:{a, b, c}     kw: key = f, default = valor
+        Sequência vazia: ValueError (ou o default, se informado).
+sum:{lista, [início]}          kw: start      Soma (início padrão 0).
+sorted:{iterável}  kw: key = f, reverse = True/False
+        Devolve NOVA lista ordenada (ordenação estável).
+        Também aceita posicional: sorted:{lista, reverse, key}.
+reversed:{iterável}            Devolve nova lista invertida.
+enumerate:{iterável, [início]} kw: start     Lista de [índice, item].
+zip:{a, b, ...}                Lista de listas [a_i, b_i, ...] (para no menor).
+map:{f, iterável}              Lista com f aplicada a cada item.
+map:{f, a, b}                  Com vários iteráveis, f recebe um item de cada.
+filter:{f, iterável}           Itens para os quais f dá verdadeiro.
+                               f pode ser None (filtra os verdadeiros).
+any:{iterável}                 True se algum item é verdadeiro.
+every:{iterável}               True se todos são verdadeiros ("all" do Python).
+                               (all é uma palavra reservada em Zyn; por isso
+                               a função se chama every.)
+Obs.: map, filter, zip, enumerate e reversed devolvem LISTAS, não geradores.
+
+--- Números ----------------------------------------------------------------
+abs:{x}            Valor absoluto (int continua int).
+round:{x}          Arredonda para inteiro (metade para o par: round:{2.5} == 2).
+round:{x, n}       Arredonda para n casas (devolve float; em int com n >= 0
+                   devolve o próprio int).
+divmod:{a, b}      [a // b, a % b]
+pow:{base, exp}    base ** exp.     pow:{base, exp, mod}  potência modular
+                   (só inteiros; exp >= 0).
+hex:{n}            "0xff".       Ex.: hex:{255}
+bin:{n}            Texto binário SEM prefixo: bin:{5} == "101".
+chr:{código}       Caractere Unicode do código (0 a 0x10FFFF).
+ord:{caractere}    Código Unicode de UM caractere.
+random:{}          Float em [0, 1).
+randint:{a, b}     Inteiro aleatório entre a e b, inclusive.
+time:{}            Segundos desde 1970 (float). (Para mais, use context time.)
+
+--- Objetos e identidade ---------------------------------------------------
+hasattr:{obj, "nome"}              Existe o atributo?
+getattr:{obj, "nome", [padrão]}    Lê atributo (padrão se não existir).
+setattr:{obj, "nome", valor}       Escreve atributo.
+super:{Classe, self}               Acesso aos métodos das classes-mãe.
+hash:{x}   id:{x}                  Hash do valor; identificador do objeto.
+
+--- Constantes embutidas ---------------------------------------------------
+    True  False  None
+    PI (pi)  E (e)  TAU (tau)  INF (inf)  NAN (nan)
+    CUIDADO: "e" e "pi" são constantes embutidas! Se você escrever
+    try:{..., e, {...}} a variável e passa a valer o erro (no escopo atual) —
+    isso é permitido e esperado.
+
+
+==============================================================================
+17. MATEMÁTICA (math)
+==============================================================================
+
+Tudo isto já está disponível direto (sqrt:{16}) E também como módulo
+(math:sqrt:{16}), sem precisar de context.
+
+    sqrt:{x}  sin:{x}  cos:{x}  tan:{x}  asin:{x}  acos:{x}  atan:{x}
+    atan2:{y, x}   exp:{x}   fabs:{x}   hypot:{x, y}
+    log:{x}          logaritmo natural  (x <= 0: ValueError)
+    log:{x, base}    log2:{x}   log10:{x}
+    floor:{x}  ceil:{x}  trunc:{x}      devolvem INTEIRO
+    degrees:{rad}  radians:{graus}
+    isnan:{x}  isinf:{x}
+    gcd:{a, b}       máximo divisor comum
+    factorial:{n}    n! (n negativo: ValueError; resultado além de 64 bits:
+                     OverflowError)
+    math:pow:{x, y}  potência em float  (a função global pow:{} é a de inteiros
+                     e aceita módulo)
+    Constantes: PI, E, TAU, INF, NAN  (também pi, e, tau, inf, nan)
+
+As funções de ponto flutuante devolvem float; aceitam int, float e bool.
+
+
+==============================================================================
+18. MÉTODOS DE TEXTO
+==============================================================================
+
+Chamam-se assim:  "texto":método:{args}   ou   variavel:método:{args}
+Textos são imutáveis: os métodos devolvem um texto novo.
+
+    upper:{}                   MAIÚSCULAS (inclui letras acentuadas latinas)
+    lower:{}                   minúsculas
+    capitalize:{}              primeira letra maiúscula, resto minúsculo
+    strip:{[chars]}            remove espaços (ou os caracteres de "chars")
+                               das duas pontas
+    lstrip:{[chars]}           só do começo
+    rstrip:{[chars]}           só do fim
+    split:{[sep], [máx]}       divide em lista. Sem sep: separa por qualquer
+                               espaço em branco e ignora vazios. Com sep:
+                               mantém vazios. "máx" limita o nº de divisões.
+                               kw: sep.   Separador vazio: ValueError.
+    splitlines:{}              divide em linhas (sem o \n / \r\n)
+    join:{lista}               o TEXTO é o separador:  ", ":join:{["a","b"]}
+                               Todos os itens devem ser textos (senão TypeError).
+    replace:{velho, novo, [máx]}  substitui todas as ocorrências (ou até "máx")
+    startswith:{prefixo}       True/False
+    endswith:{sufixo}          True/False
+    find:{trecho}              posição (em caracteres) da 1ª ocorrência, ou -1
+    count:{trecho}             quantas vezes o trecho aparece (sem sobrepor)
+    isdigit:{}                 só dígitos 0-9 (e não vazio)
+    isalpha:{}                 só letras (inclui acentuadas; não vazio)
+    isspace:{}                 só espaços em branco (e não vazio)
+
+Outros recursos de texto:
+    len:{t}   t[i]   t[slice:{a, b}]   a + b   t * n   x in t
+    f"..." para formatar (não existe .format nem %).
+    str:{x} converte; int:{t} / float:{t} convertem de volta.
+    Não existem (use as alternativas): title, center, ljust, zfill, index,
+    format. Para alinhar use f"{x | >10}"; para zeros f"{n | 05d}".
+
+
+==============================================================================
+19. MÉTODOS DE LISTA
+==============================================================================
+
+Listas são mutáveis. Os métodos abaixo alteram a própria lista (e devolvem
+None), exceto os que indicam retorno.
+
+    append:{x}              adiciona no fim
+    extend:{iterável}       adiciona todos os itens
+    pop:{[i]}               remove e DEVOLVE o item i (padrão: o último).
+                            Lista vazia/índice ruim: IndexError
+    insert:{i, x}           insere x na posição i (i ajustado aos limites)
+    remove:{x}              remove a 1ª ocorrência de x (não achou: ValueError)
+    index:{x}               DEVOLVE a posição da 1ª ocorrência (ou ValueError)
+    count:{x}               DEVOLVE quantas vezes x aparece
+    sort:{[reverse], [key]} ordena no lugar (estável).
+                            kw: reverse = True, key = f
+    reverse:{}              inverte no lugar
+    copy:{}                 DEVOLVE uma cópia (rasa)
+    clear:{}                esvazia
+
+Mais:  len:{l}  l[i]  l[i] = v  l + outra  l * n  x in l  sorted:{l}  sum:{l}
+       min:{l}  max:{l}  [a, b] = l  [h, *t] = l  for:{x, l, {...}}
+Não existe l:len:{} (use len:{l}).
+
+
+==============================================================================
+20. MÉTODOS DE DICIONÁRIO
+==============================================================================
+
+    keys:{}                 lista das chaves (na ordem de inserção)
+    values:{}               lista dos valores
+    items:{}                lista de pares [chave, valor]
+    get:{chave, [padrão]}   valor ou o padrão (None se omitido) — não dá erro
+    pop:{chave, [padrão]}   remove e devolve; sem padrão e sem chave: KeyError
+    setdefault:{chave, [valor]}  devolve o valor; se não existia, cria com
+                            "valor" (None se omitido)
+    update:{outro_dic}      mescla outro dicionário (kw também: update:{a = 1})
+    copy:{}                 cópia rasa
+    clear:{}                esvazia
+
+Acesso:  d["chave"]  (KeyError se não existe)    d:chave  (mesma coisa,
+quando a chave é texto e existe; se não existir como chave, tenta método)
+Atribuição: d["k"] = v    d:k = v
+Mais:  len:{d}   "k" in d   for:{k, d, ...}  (percorre chaves)
+       [a = 1] == [a = 1] (igualdade por conteúdo)
+Ordem de inserção é preservada.
+
+Contar palavras (padrão comum):
+    conta = [=]
+    for:{p, palavras, {conta[p] = conta:get:{p, 0} + 1}}
+
+
+==============================================================================
+21. ARQUIVOS
+==============================================================================
+
+    f = open:{"dados.txt"}            # leitura
+    f = open:{"saida.txt", "w"}       # escrita (apaga o conteúdo)
+    f = open:{"log.txt", "a"}         # acrescenta no fim
+
+Métodos do arquivo:
+    read:{}          lê TUDO e devolve um texto
+    readline:{}      lê uma linha (inclui o \n); "" no fim do arquivo
+    readlines:{}     lista de linhas (cada uma com o \n)
+    write:{texto}    escreve (converte para texto) e devolve nº de caracteres
+    close:{}         fecha (usar depois de fechado: IOError "arquivo já foi
+                     fechado")
+
+    saida = open:{"/tmp/x.txt", "w"}
+    saida:write:{"linha 1\n"}
+    saida:close:{}
+    for:{linha, open:{"/tmp/x.txt"}:readlines:{}, {print:{linha:strip:{}}}}
+
+Não existe "with"/gerenciador automático: lembre de close:{}.
+Arquivos também podem ser passados a json:dump / json:load.
+Arquivo inexistente: IOError "não consegui abrir 'x': No such file...".
+
+
+==============================================================================
+22. MÓDULO json
+==============================================================================
+
+    context json            (ou:  context json all   para usar dumps:{} direto)
+
+    json:dumps:{valor, [indent]}   kw: indent = N     (0 a 16)
+        Converte para texto JSON. Sem indent: uma linha. Com indent: formatado.
+    json:loads:{texto}
+        Converte texto JSON em valor Zyn.
+    json:dump:{valor, arquivo, [indent]}   kw: indent
+        Escreve JSON num arquivo aberto com open (não fecha o arquivo).
+    json:load:{arquivo}
+        Lê todo o arquivo aberto e converte.
+
+Mapeamento:
+    Zyn                   JSON
+    None                  null
+    True / False          true / false
+    int, float            número
+    texto                 string (com escapes; acentos mantidos)
+    lista, range          array
+    dicionário            objeto   (chaves não-texto viram texto: 1 -> "1")
+    Na leitura: null->None, números inteiros->int, com ponto/expoente->float,
+    \uXXXX e pares substitutos (emojis) são entendidos.
+
+Erros:
+    ValueError "json inválido (linha L, coluna C): ..."   texto malformado
+    ValueError  nan/inf não são válidos em JSON
+    ValueError  estrutura circular ou funda demais
+    TypeError   valor não serializável (função, classe, objeto...) ou chave
+                inválida
+    TypeError   dump/load esperam um arquivo aberto com open
+
+    dados = [nome = "Ana", notas = [9.5, 8, None]]
+    texto = json:dumps:{dados}
+    print:{json:dumps:{dados, indent = 2}}
+    volta = json:loads:{texto}
+    print:{volta == dados}
+
+
+==============================================================================
+23. MÓDULO time
+==============================================================================
+
+    context time
+    (Atenção: depois de "context time" o nome  time  passa a ser o módulo e
+    deixa de ser a função embutida time:{}. Use time:time:{} ou "as" para
+    outro apelido: context time as t  ->  t:time:{}.)
+
+    time:time:{}            segundos desde 1970 (float, relógio de parede)
+    time:monotonic:{}       relógio monotônico (float) — bom para medir duração
+    time:sleep:{segundos}   pausa (aceita fração; negativo: ValueError)
+    time:now:{}             texto "AAAA-MM-DD HH:MM:SS" no horário local
+    time:localtime:{[t]}    dicionário com a data/hora LOCAL de t (padrão: agora)
+    time:gmtime:{[t]}       idem em UTC
+         campos: year, month (1-12), day, hour, minute, second,
+                 weekday (0 = segunda ... 6 = domingo), yday (dia do ano, 1-366)
+    time:strftime:{formato, [t]}   formata t (padrão: agora) no horário local.
+         Usa os códigos do C: %Y %m %d %H %M %S %y %B %b %A %a %j %p %Z ...
+         ex.: time:strftime:{"%d/%m/%Y %H:%M"}
+    time:mktime:{dicionário}       converte um dicionário (como o de localtime)
+         em segundos (float). Obrigatórios: year, month, day.
+         Opcionais: hour, minute, second (padrão 0). Falta campo: KeyError.
+
+    inicio = time:monotonic:{}
+    # ... trabalho ...
+    print:{f"levou {time:monotonic:{} - inicio | .3f} s"}
+
+
+==============================================================================
+24. MÓDULO socket   (TCP, IPv4, com TLS/SSL)
+==============================================================================
+
+    context socket
+
+Criação:
+    socket:server:{porta, [host]}     kw: host = "0.0.0.0", cert, key
+        Cria um servidor já escutando (bind + listen, com SO_REUSEADDR).
+        host: "0.0.0.0" (todas as interfaces), "localhost" ou IPv4 numérico
+        ("127.0.0.1").  Porta 0 = o sistema escolhe.
+        Com cert e key (caminhos de arquivos PEM) o servidor fala TLS: cada
+        accept já faz o handshake e devolve uma conexão criptografada.
+        cert sem key (ou key sem cert): ValueError.
+    socket:connect:{host, porta}      kw: tls, verify, ca, servername
+        Cria um cliente já conectado. host pode ser nome ("example.com") ou IP.
+        Com tls = True faz o handshake TLS logo após conectar (veja TLS abaixo).
+    socket:socket:{}
+        Socket vazio para controle manual (use connect/bind/listen abaixo).
+    socket:gethostname:{}
+        Nome da máquina (texto).
+
+Métodos do socket:
+    accept:{}                 espera uma conexão; devolve [conexão, "ip:porta"]
+    send:{texto}              envia tudo; devolve nº de bytes enviados
+    sendall:{texto}           igual a send
+    recv:{[n]}                recebe até n bytes (padrão 4096); "" se o outro
+                              lado fechou. n entre 1 e 67 108 864
+    recvline:{}               lê até o \n (inclusive); "" se a conexão fechou
+    settimeout:{segundos}     limite de espera em leitura/escrita; None ou 0
+                              = sem limite. Estourou: IOError "...: tempo esgotado"
+    close:{}                  fecha (usar depois de fechado: IOError)
+    starttls:{host}           kw: verify, ca, servername. Inicia TLS (como
+                              cliente) num socket já conectado. Serve para
+                              protocolos que começam em texto puro e depois
+                              "sobem" para TLS (SMTP, IMAP...). Se já usa TLS:
+                              IOError.
+    tlsinfo:{}                numa conexão TLS devolve [versao = "TLSv1.3",
+                              cifra = "TLS_AES_256_GCM_SHA384"]; senão None
+    connect:{host, porta}     (só no socket:socket:{})
+    bind:{host, porta}        (só no socket:socket:{})
+    listen:{[fila]}           (só no socket:socket:{}; padrão 128)
+
+Função do módulo:
+    socket:tls_available:{}   True se a biblioteca OpenSSL foi encontrada
+
+Textos são seguros para binário: qualquer sequência de bytes pode trafegar.
+
+--- TLS / SSL -------------------------------------------------------------
+Depois do handshake, send / sendall / recv / recvline / settimeout / close
+funcionam exatamente como num socket comum: o resto do programa não muda.
+
+Opções do cliente (socket:connect e starttls), todas por nome:
+    tls = True          (só em connect) liga TLS. Padrão: False
+    verify = True       verifica o certificado do servidor E se ele vale para
+                        o host informado. Padrão: True. Com False não se
+                        verifica nada (inseguro; só para testes)
+    ca = "arquivo.pem"  certificados confiáveis (PEM). Padrão: os do sistema
+    servername = "x"    nome usado no SNI e na verificação, se for diferente
+                        do host (ex.: conectando por IP a um site com nome)
+
+  - Versão mínima: TLS 1.2 (usa 1.3 quando os dois lados suportam).
+  - host numérico (IPv4) é verificado contra os IPs do certificado.
+  - Certificado inválido, expirado, de outro nome ou autoassinado:
+    IOError "TLS: handshake falhou: certificate verify failed (motivo)".
+  - settimeout também vale para o handshake.
+  - O servidor usa cert (cadeia PEM) e key (chave privada PEM). Os erros de
+    leitura levantam IOError na criação do servidor; handshake falho de um
+    cliente levanta IOError no accept (use try para continuar atendendo).
+
+--- Requisito: OpenSSL ----------------------------------------------------
+O Zyn não é compilado junto com a OpenSSL: ele a carrega sozinho quando o
+primeiro TLS é usado (libssl 3.x ou 1.1.x). Por isso o mesmo executável roda
+com ou sem ela, e "make"/"make release" não mudam. Sem a biblioteca, só o
+TLS falha: IOError "TLS indisponível: OpenSSL (libssl) não encontrado...".
+Instalar:  Linux: pacote libssl (já vem na maioria)   Termux: pkg install openssl
+           macOS: brew install openssl@3
+
+Erros: IOError (conexão recusada, tempo esgotado, socket fechado, endereço
+não encontrado...), ValueError (porta fora de 0–65535, IPv4 inválido,
+tamanho de recv inválido).
+
+Exemplo — servidor de eco (um arquivo) e cliente (outro).
+Para TLS, acrescente cert/key no servidor e tls = True no cliente (veja o
+exemplo seguinte):
+
+    # servidor.zyn
+    context socket
+    context json
+    s = socket:server:{47831, host = "127.0.0.1"}
+    [conn, quem] = s:accept:{}
+    pedido = json:loads:{conn:recvline:{}}
+    conn:send:{json:dumps:{[eco = pedido["msg"]]} + "\n"}
+    conn:close:{}
+    s:close:{}
+
+    # cliente.zyn
+    context socket
+    context json
+    c = socket:connect:{"127.0.0.1", 47831}
+    c:send:{json:dumps:{[msg = "olá"]} + "\n"}
+    print:{json:loads:{c:recvline:{}}}
+    c:close:{}
+
+Exemplo — TLS. Gere um certificado de teste (no terminal):
+    openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem \
+        -days 30 -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+
+    # servidor_tls.zyn
+    context socket
+    s = socket:server:{4443, host = "127.0.0.1", cert = "cert.pem", key = "key.pem"}
+    for:{i, range:{3}, {
+        try:{{
+            [conn, quem] = s:accept:{}
+            conn:send:{"olá seguro: " + conn:recvline:{}}
+            conn:close:{}
+        }, e, {print:{"cliente falhou:", e}}}
+    }}
+
+    # cliente_tls.zyn
+    context socket
+    c = socket:connect:{"localhost", 4443, tls = True, ca = "cert.pem"}
+    print:{c:tlsinfo:{}}                 # {'versao': 'TLSv1.3', 'cifra': '...'}
+    c:send:{"Zyn\n"}
+    print:{c:recvline:{}}
+    c:close:{}
+
+    # site público (usa os certificados do sistema):
+    h = socket:connect:{"example.com", 443, tls = True}
+    h:send:{"GET / HTTP/1.0\r\nHost: example.com\r\n\r\n"}
+    print:{h:recvline:{}}                # HTTP/1.0 200 OK
+
+
+==============================================================================
+25. FORMATAÇÃO EM f-strings:   f"{expressão | especificação}"
+==============================================================================
+
+Forma geral da especificação:
+
+    [[preenchimento]alinhamento][sinal][0][largura][,][.precisão][tipo]
+
+    alinhamento   <  esquerda     >  direita     ^  centro
+    preenchimento um caractere qualquer antes do alinhamento ("*>8", "-^20")
+    sinal         +  sempre mostra o sinal      (espaço)  espaço se positivo
+    0             completa com zeros à esquerda (f"{7 | 03d}" -> 007)
+    largura       tamanho mínimo (em caracteres)
+    ,             separador de milhar (f"{1234567 | ,}" -> 1,234,567)
+    .precisão     casas decimais (números) ou máximo de caracteres (texto)
+    tipo          d  inteiro            f  decimal fixo      e  científico
+                  g  geral              %  percentual (x100 e acrescenta %)
+                  x  hexadecimal minúsculo   X  hexadecimal maiúsculo
+                  b  binário            o  octal
+
+Padrão de alinhamento: números à direita, textos à esquerda.
+
+Exemplos:
+    f"{3.14159 | .2f}"      3.14
+    f"{1234.5 | ,.2f}"      1,234.50
+    f"{0.256 | .1%}"        25.6%
+    f"{42 | 06d}"           000042
+    f"{255 | x}"            ff
+    f"{5 | b}"              101
+    f"{'ab' | >6}"          "    ab"
+    f"{'ab' | *^8}"         "***ab***"
+    f"{'abcdef' | .3}"      abc
+    f"{n | +d}"             +5
+
+Especificação inválida: ValueError "formato inválido: '...'".
+Dentro de f"..." o | só é lido como separador de formato se estiver fora de
+parênteses, colchetes, chaves e textos.
+
+
+==============================================================================
+26. LIMITES, CURIOSIDADES E ARMADILHAS
+==============================================================================
+
+  * Inteiros: 64 bits. Passou disso -> OverflowError (diferente do Python).
+  * Recursão: até 20 000 níveis; o interpretador roda numa pilha de 1 GB.
+  * Textos: UTF-8; len/índices/fatias em caracteres. upper/lower tratam letras
+    latinas acentuadas (à-þ), mas não outros alfabetos.
+  * Dicionários e listas: use [=] para dicionário vazio e [] para lista vazia.
+  * Chaves de dicionário que são nomes soltos viram TEXTO: [a = 1] tem a
+    chave "a". Para usar o VALOR de uma variável como chave, use um
+    parêntese: [(a) = 1]  ou  d[a] = 1.
+  * "=" dentro de função cria variável local; use ":=" para alterar a de fora.
+  * Não existem: += -= *=, operadores bit-a-bit, ternário, with, lambda (use
+    fn), compreensões de lista (use map/filter/for), geradores (tudo devolve
+    listas), decoradores, aspas triplas, números hex/bin como literais,
+    inteiros gigantes, import de bibliotecas Python.
+  * TLS: só cliente e servidor sobre socket (sem certificado de cliente/mTLS,
+    sem escolher cifras ou versão máxima). Só IPv4.
+  * "return", "break" e "continue" só valem como instrução.
+  * globals:{} e locals:{} devolvem CÓPIAS.
+  * Funções sem return devolvem None.
+  * Comparação entre tipos incompatíveis (ex.: 1 < "a") dá TypeError.
+  * and/or devolvem operandos (como no Python).
+  * "e" e "pi" são constantes embutidas; "all" é palavra reservada (por isso
+    a função que testa "todos" se chama every).
+  * isinstance:{True, int} é True (bool é um int).
+  * Ordenação (sorted / sort) é estável e usa < entre os itens (ou entre as
+    chaves de key).
+  * O coletor de lixo é automático (mark & sweep); não há liberação manual.
+  * Em módulos, defina código de teste dentro de
+    if:{__name__ == "__main__", {...}} para não rodar ao importar.
+
+
+==============================================================================
+27. MENSAGENS DE ERRO MAIS COMUNS
+==============================================================================
+
+    NameError: 'x' não definido
+    AttributeError: 'str' não possui atributo 'foo'
+    AttributeError: <Classe>: atributo 'x' não existe
+    AttributeError: context 'm' não possui 'f'
+    TypeError: operação '+' não suportada entre 'int' e 'str'
+    TypeError: 'int' não é iterável
+    TypeError: 'int' não tem tamanho
+    TypeError: 'list' não pode ser indexado por 'str'
+    TypeError: 'int' não pode ser executado           (chamou algo que não é função)
+    TypeError: f: falta o argumento 'x'
+    TypeError: tipo não hashable: 'list'              (lista como chave de dicionário)
+    ValueError: texto inválido para int: 'abc'
+    ValueError: esperados 2 valores, recebidos 3      (desempacotar)
+    ValueError: valores insuficientes para desempacotar
+    IndexError: índice de lista fora do intervalo
+    KeyError: chave não encontrada: 'x'
+    ZeroDivisionError: divisão por zero
+    OverflowError: inteiro grande demais (limite de 64 bits)
+    RecursionError: recursão profunda demais
+    IOError: não consegui abrir 'x': No such file or directory
+    IOError: TLS: handshake falhou: certificate verify failed (self-signed certificate)
+    IOError: TLS: handshake falhou: certificate verify failed (hostname mismatch)
+    IOError: TLS: não foi possível ler o certificado 'x': ...   (cert/key/ca)
+    IOError: TLS indisponível: OpenSSL (libssl) não encontrado neste sistema
+    IOError: recv: tempo esgotado                     (settimeout estourou)
+    ValueError: server: cert e key devem ser usados juntos
+    ZynError: context 'x' não encontrado (procurado em ... e em ...)
+    SyntaxError: arquivo.zyn, linha N: texto sem fechar
+    SyntaxError: ... if espera 2 ou 3 argumentos / while espera condição e corpo /
+                 for espera variável, iterável e corpo / try espera um corpo
+
+==============================================================================
+FIM DA REFERÊNCIA
+==============================================================================
